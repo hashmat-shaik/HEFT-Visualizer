@@ -6,8 +6,7 @@ from newHEFTSim import ProcessorManager, app, run_heft_simulation
 
 client = TestClient(app, raise_server_exceptions=False)
 
-# Worked example from Topcuoglu, Hariri and Wu (2002); typed from memory,
-# verify against the paper. Tasks 1..10, three processors.
+# Worked example from Topcuoglu, Hariri and Wu (2002)
 COST = {1: (14, 16, 9), 2: (13, 19, 18), 3: (11, 13, 19), 4: (13, 8, 17),
         5: (12, 13, 10), 6: (13, 16, 9), 7: (7, 15, 11), 8: (5, 11, 14),
         9: (18, 12, 20), 10: (21, 7, 16)}
@@ -34,7 +33,7 @@ def test_paper_example_makespan_and_ranks():
 
 def test_tie_is_broken_by_node_id_not_float_noise():
     order = paper_example()["priority_order"]
-    assert order.index(3) < order.index(4)  # both have rank 80
+    assert order.index(3) < order.index(4)
 
 
 def test_no_overlap_on_any_processor():
@@ -67,8 +66,8 @@ def test_gap_insertion():
     pm = ProcessorManager(1)
     pm.assign(0, 0, 10, 0)
     pm.assign(0, 30, 40, 1)
-    assert pm.earliest_start_time(0, 5, 10) == (10, 20, True)    # fits the gap
-    assert pm.earliest_start_time(0, 5, 25) == (40, 65, False)   # too long
+    assert pm.earliest_start_time(0, 5, 10) == (10, 20, True)    
+    assert pm.earliest_start_time(0, 5, 25) == (40, 65, False)
 
 
 def body(**kw):
@@ -85,14 +84,14 @@ def test_cycle_returns_400_with_cycle():
 
 
 @pytest.mark.parametrize("payload", [
-    body(nodes=[0, 0], cost_matrix=[[5, 5]]),                    # duplicate ids
-    body(cost_matrix=[[-5, 5]]),                                  # negative cost
-    body(processor_speed=[-1]),                                   # negative speed
-    body(cost_matrix=[[5]]),                                      # wrong shape
-    body(edges=[{"source": 0, "target": 9, "weight": 1}]),        # missing node
-    body(edges=[{"source": 0, "target": 0, "weight": 1}]),        # self loop
-    body(edges=[{"source": 0, "target": 1, "weight": 1}] * 2),    # duplicate edge
-    body(nodes=list(range(61)), cost_matrix=[[1] * 61]),          # too many nodes
+    body(nodes=[0, 0], cost_matrix=[[5, 5]]),
+    body(cost_matrix=[[-5, 5]]),                      
+    body(processor_speed=[-1]),                                
+    body(cost_matrix=[[5]]),                                      
+    body(edges=[{"source": 0, "target": 9, "weight": 1}]),        
+    body(edges=[{"source": 0, "target": 0, "weight": 1}]),        
+    body(edges=[{"source": 0, "target": 1, "weight": 1}] * 2),    
+    body(nodes=list(range(61)), cost_matrix=[[1] * 61]),          
 ])
 def test_bad_input_returns_400(payload):
     assert client.post("/api/simulate", json=payload).status_code == 400
