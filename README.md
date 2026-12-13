@@ -1,26 +1,26 @@
 # HEFT Visualizer
 
-While I was learning Edge-Cloud Systems out of interest. I came across Heterogeneous Earliest Finish Time (HEFT) Algorithm
+While I was learning Edge-Cloud Systems out of interest, I came across Heterogeneous Earliest Finish Time (HEFT) Algorithm
 which is a classic list-scheduling algorithm for placing the tasks of a DAG on processors of different speeds.
 
 
 In my attempts to understand the algorithm, I have gone through different walkthrough calculation examples on youtube and GPTs.
-They have helped me how the algorithm works, but none gave me the sense of how nuts and bolts worked.
-In my attempt to build an simulator to enhance my learning, I decided to extend this project to help anyone in the future try to visualize, play
+They have helped me how the algorithm works, but none showed how the pieces fit together.
+In my attempt to build a simulator to enhance my learning, I decided to extend this project to help anyone in the future try to visualize, play
 and understand the algorithm better!
 
 Here's a simple tutorial video on how to use the program:
 [HEFT Visualizer Demo](https://youtu.be/krtBJIYz_jQ)
 
 
-An interactive playground for **HEFT** (Heterogeneous Earliest Finish Time), where you can Build a task graph, set communication and computation
+An interactive playground for **HEFT** (Heterogeneous Earliest Finish Time), where you can build a task graph, set communication and computation
 costs, and click through every step of the algorithm to see *why* each task
 ended up where it did.
 
-![HEFT Visualizer](docs/screenshot.png)
+<img width="1704" height="1071" alt="image" src="https://github.com/user-attachments/assets/83be99e6-c9a6-4aea-8ce3-36c11ac3c24d" />
 
-> This is a teaching and visualisation tool for an existing algorithm
-> (Topcuoglu, Hariri and Wu, IEEE TPDS, 2002). It is not a new research result.
+> I really hope this helps you in your learning and visualisation as a tool.
+> Also Thanks to (Topcuoglu, Hariri and Wu, IEEE TPDS, 2002) for delivering the world such a great algo!
 
 ## What it shows
 
