@@ -1,8 +1,19 @@
 # HEFT Visualizer
 
-An interactive playground for **HEFT** (Heterogeneous Earliest Finish Time), a
-classic list-scheduling algorithm for placing the tasks of a DAG on processors
-of different speeds. Build a task graph, set communication and computation
+While I was learning Edge-Cloud Systems out of interest. I came across Heterogeneous Earliest Finish Time (HEFT) Algorithm
+which is a classic list-scheduling algorithm for placing the tasks of a DAG on processors of different speeds.
+
+
+In my attempts to understand the algorithm, I have gone through different walkthrough calculation examples on youtube and GPTs.
+They have helped me how the algorithm works, but none gave me the sense of how nuts and bolts worked.
+In my attempt to build an simulator to enhance my learning, I decided to extend this project to help anyone in the future try to visualize, play
+and understand the algorithm better!
+
+Here's a simple tutorial video on how to use the program:
+[![HEFT Visualizer Demo](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://youtu.be/krtBJIYz_jQ)
+
+
+An interactive playground for **HEFT** (Heterogeneous Earliest Finish Time),  Build a task graph, set communication and computation
 costs, and click through every step of the algorithm to see *why* each task
 ended up where it did.
 
