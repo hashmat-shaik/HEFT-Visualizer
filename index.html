@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HEFT Visualizer</title>
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+  <style>
+    :root {
+      --bg: #f3f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --pill-bg: #eef1f6;
+      --dark: #18181b;
+      --blue: #2563eb;
+      --blue-soft: #dbeafe;
+      --blue-border: #93c5fd;
+      --red: #dc2626;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); overflow: hidden; }
+    body.resizing { user-select: none; }
+
+    /* Minimal Top Header */
+    header {
+      height: 52px; background: var(--card); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 18px; flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16.5px; letter-spacing: -0.01em; }
+    .brand svg { width: 21px; height: 21px; stroke: var(--text); }
+
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+    .btn {
+      background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 8px;
+      padding: 6px 11px; font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .btn-primary { background: var(--dark); color: #fff; border-color: var(--dark); }
+    .btn-primary:hover { background: #27272a; }
+
+    /* Flexible Resizable Workspace */
+    .workspace {
+      flex: 1; display: flex; flex-direction: column; padding: 10px; min-height: 0; overflow: hidden;
+    }
+    .top-split {
+      flex: 1; display: flex; min-height: 140px; overflow: hidden;
+    }
+    .bottom-split {
+      height: 185px; display: flex; flex-shrink: 0; min-height: 38px; overflow: hidden;
+    }
+    .bottom-split.collapsed {
+      height: 38px !important;
+    }
+    .bottom-split.collapsed .gantt-wrap,
+    .bottom-split.collapsed .card-body {
+      display: none;
+    }
+
+    /* Drag Resizer Handles */
+    .resizer-v {
+      width: 10px; cursor: col-resize; display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; position: relative; z-index: 5;
+    }
+    .resizer-v::after {
+      content: ""; width: 3px; height: 32px; border-radius: 99px; background: #cbd5e1; transition: background 0.15s, height 0.15s;
+    }
+    .resizer-v:hover::after, .resizer-v.active::after { background: var(--blue); height: 48px; }
+
+    .resizer-h {
+      height: 10px; cursor: row-resize; display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; position: relative; z-index: 5;
+    }
+    .resizer-h::after {
+      content: ""; height: 3px; width: 44px; border-radius: 99px; background: #cbd5e1; transition: background 0.15s, width 0.15s;
+    }
+    .resizer-h:hover::after, .resizer-h.active::after { background: var(--blue); width: 64px; }
+
+    /* Cards & Collapsible Sidebars */
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    }
+    .card-header {
+      padding: 10px 12px 8px; font-size: 13.5px; font-weight: 650; display: flex; align-items: center;
+      justify-content: space-between; gap: 6px; flex-shrink: 0; min-height: 38px;
+    }
+    .card-title { display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-title svg { width: 15px; height: 15px; color: var(--text); flex-shrink: 0; }
+    .card-body { padding: 4px 12px 12px; overflow-y: auto; flex: 1; min-height: 0; }
+
+    .collapse-btn {
+      width: 24px; height: 24px; border-radius: 6px; border: 1px solid transparent; background: transparent;
+      color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      font-size: 12px; flex-shrink: 0;
+    }
+    .collapse-btn:hover { background: #f1f5f9; border-color: var(--border); color: var(--text); }
+
+    /* Left Configuration Pane */
+    #left-pane { width: 260px; min-width: 180px; max-width: 480px; flex-shrink: 0; }
+    #left-pane.collapsed { width: 40px !important; min-width: 40px !important; }
+    #left-pane.collapsed .card-body,
+    #left-pane.collapsed .card-title span,
+    #left-pane.collapsed .card-title svg { display: none; }
+    #left-pane.collapsed .card-header { justify-content: center; padding: 10px 4px; }
+
+    .section-label {
+      font-size: 12.5px; font-weight: 600; color: var(--text); margin: 6px 0;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .mini-btns { display: inline-flex; gap: 4px; }
+    .mini-btn {
+      width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border); background: #f8fafc;
+      cursor: pointer; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .mini-btn:hover { background: #e2e8f0; }
+
+    .proc-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 13px; }
+    .proc-input-wrap {
+      display: flex; align-items: center; background: #f8fafc; border: 1px solid var(--border);
+      border-radius: 7px; padding: 2px 8px; width: 100px;
+    }
+    .proc-input-wrap input {
+      width: 100%; border: none; background: transparent; font-size: 13px; color: var(--text); outline: none;
+    }
+    .proc-input-wrap span { color: var(--muted); font-size: 12px; }
+
+    .divider { height: 1px; background: var(--border); margin: 10px 0; }
+
+    .node-stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+    .stepper-btn {
+      width: 42px; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: #f8fafc;
+      font-size: 15px; cursor: pointer; font-weight: 500;
+    }
+    .stepper-btn:hover { background: #e2e8f0; }
+    .stepper-val { font-weight: 600; font-size: 14px; }
+
+    /* Edge Table */
+    .edge-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 4px; }
+    .edge-table th { color: var(--muted); font-weight: 500; padding: 4px; text-align: center; border-bottom: 1px solid var(--border); }
+    .edge-table td { padding: 3px 2px; text-align: center; border-bottom: 1px solid #f1f5f9; }
+    .edge-table tr.active-edge { background: #eff6ff; }
+    .edge-table input {
+      width: 40px; text-align: center; border: 1px solid transparent; background: transparent;
+      border-radius: 5px; padding: 3px 2px; font-size: 12.5px; font-weight: 500;
+    }
+    .edge-table input:focus, .edge-table input:hover { border-color: #cbd5e1; background: #fff; outline: none; }
+    .del-edge { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 5px; }
+    .del-edge:hover { color: var(--red); }
+    .add-edge-btn {
+      width: 100%; margin-top: 8px; height: 28px; border-radius: 8px; border: 1px solid var(--border);
+      background: #f8fafc; cursor: pointer; font-size: 15px; color: var(--text);
+    }
+    .add-edge-btn:hover { background: #e2e8f0; }
+
+    /* Center Graph Canvas */
+    #center-pane { flex: 1; min-width: 220px; position: relative; }
+    #cy { width: 100%; height: 100%; background: radial-gradient(#e2e8f0 1px, transparent 1px); background-size: 20px 20px; }
+
+    .zoom-controls {
+      position: absolute; top: 12px; right: 12px; z-index: 10; display: flex;
+      background: var(--card); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow); overflow: hidden;
+    }
+    .zoom-controls button {
+      width: 32px; height: 30px; border: none; background: transparent; cursor: pointer;
+      font-size: 15px; color: var(--text); display: flex; align-items: center; justify-content: center;
+    }
+    .zoom-controls button:not(:last-child) { border-right: 1px solid var(--border); }
+    .zoom-controls button:hover { background: #f1f5f9; }
+
+    .legend-pill {
+      position: absolute; bottom: 12px; left: 12px; z-index: 10; background: rgba(255,255,255,0.92);
+      border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 11.5px;
+      color: var(--muted); display: none; gap: 12px; align-items: center; backdrop-filter: blur(4px);
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+
+    .error-banner {
+      position: absolute; top: 12px; left: 12px; right: 120px; z-index: 15; background: #fef2f2;
+      border: 1px solid #fecaca; color: #991b1b; padding: 8px 12px; border-radius: 9px; font-size: 12.5px; display: none;
+    }
+
+    /* Floating Node Popover */
+    .node-popover {
+      position: absolute; z-index: 20; width: 210px; background: rgba(255, 255, 255, 0.97);
+      border: 1.5px solid var(--blue-border); border-radius: 12px; padding: 10px 12px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12); display: none; pointer-events: auto;
+    }
+    .popover-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 13.5px; margin-bottom: 6px; }
+    .popover-close { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 2px; }
+    .kv-row { display: flex; justify-content: space-between; font-size: 12.5px; margin: 4px 0; gap: 8px; }
+    .kv-row span:first-child { color: var(--muted); }
+    .kv-row span:last-child { font-weight: 600; text-align: right; }
+
+    /* Right Column + Embedded Mode Bar */
+    #right-pane {
+      width: 330px; min-width: 240px; max-width: 560px; flex-shrink: 0;
+      display: flex; flex-direction: column; gap: 10px; min-height: 0;
+    }
+    #right-pane.collapsed { width: 40px !important; min-width: 40px !important; }
+    #right-pane.collapsed .right-mode-bar,
+    #right-pane.collapsed .eft-card,
+    #right-pane.collapsed .info-card .card-body,
+    #right-pane.collapsed .info-card .card-title span,
+    #right-pane.collapsed .info-card .card-title svg { display: none; }
+    #right-pane.collapsed .info-card { flex: 1; }
+    #right-pane.collapsed .info-card .card-header { justify-content: center; padding: 10px 4px; }
+
+    .right-mode-bar {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 4px; box-shadow: var(--shadow); display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; flex-shrink: 0;
+    }
+    .right-mode-bar button {
+      border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 550;
+      padding: 6px 6px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: 0.15s;
+      white-space: nowrap;
+    }
+    .right-mode-bar button:hover { color: var(--text); background: #f8fafc; }
+    .right-mode-bar button.active { background: var(--dark); color: #fff; font-weight: 600; }
+
+    .info-card { flex: 1.3; }
+    .eft-card { flex: 0.85; }
+
+    .calc-box { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; }
+    .calc-formula {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px;
+      font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; margin-bottom: 6px;
+    }
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .mini-table th, .mini-table td { padding: 4px 5px; border-bottom: 1px solid #f1f5f9; text-align: center; }
+    .mini-table th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+    .tr-red { background: #fef2f2; color: var(--red); font-weight: 700; }
+    .tr-black { font-weight: 600; color: var(--text); }
+    .tr-win { background: #eff6ff; color: var(--blue); font-weight: 700; }
+
+    .eft-list-row {
+      display: flex; justify-content: space-between; padding: 5px 6px; border-radius: 6px;
+      font-size: 12.5px; cursor: pointer;
+    }
+    .eft-list-row:hover { background: #f1f5f9; }
+    .eft-list-row.selected { background: #eff6ff; font-weight: 600; color: var(--blue); }
+
+    /* Bottom Row: Timeline & Priority Order */
+    #timeline-pane { flex: 1; min-width: 220px; }
+    #priority-pane { width: 330px; min-width: 180px; max-width: 560px; flex-shrink: 0; }
+
+    .gantt-wrap { display: flex; flex-direction: column; justify-content: space-between; flex: 1; min-height: 0; padding: 2px 14px 8px; }
+    .gantt-rows { display: flex; flex-direction: column; gap: 5px; flex: 1; justify-content: center; overflow-y: auto; }
+    .gantt-row { display: flex; align-items: center; gap: 10px; height: 22px; }
+    .gantt-proc-label { width: 28px; font-size: 12px; font-weight: 600; color: var(--text); flex-shrink: 0; }
+    .gantt-track { position: relative; flex: 1; height: 100%; background: #f8fafc; border-radius: 6px; }
+    .gantt-bar {
+      position: absolute; top: 1px; bottom: 1px; border-radius: 5px; font-size: 11px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden;
+      white-space: nowrap; border: 1px solid #94a3b8; background: #e2e8f0; color: #1e293b;
+    }
+    .gantt-bar.p0 { background: #bfdbfe; border-color: #60a5fa; color: #1e3a8a; }
+    .gantt-bar.active { background: var(--dark); border-color: var(--blue); color: #fff; z-index: 2; }
+    .gantt-bar:hover { filter: brightness(0.96); }
+
+    .gantt-axis { margin-left: 38px; border-top: 1px solid #94a3b8; position: relative; height: 22px; margin-top: 4px; flex-shrink: 0; }
+    .gantt-tick { position: absolute; top: 0; transform: translateX(-50%); font-size: 11px; color: var(--muted); padding-top: 2px; }
+    .gantt-tick::before { content: ""; position: absolute; top: -4px; left: 50%; width: 1px; height: 4px; background: #94a3b8; }
+    .axis-caption { text-align: center; font-size: 10.5px; color: var(--muted); margin-top: -2px; flex-shrink: 0; }
+
+    .prio-item {
+      display: flex; justify-content: space-between; font-size: 12.5px; padding: 3px 6px;
+      border-radius: 5px; cursor: pointer;
+    }
+    .prio-item:hover { background: #f1f5f9; }
+    .prio-item.selected { background: #eff6ff; font-weight: 600; color: var(--blue); }
+
+    /* Cost Matrix Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 50;
+      display: none; align-items: center; justify-content: center;
+    }
+    .modal {
+      background: var(--card); border-radius: 14px; border: 1px solid var(--border);
+      padding: 18px; width: min(720px, 92vw); max-height: 82vh; display: flex; flex-direction: column;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
+    }
+    .matrix-scroll { overflow: auto; margin: 12px 0; }
+    .matrix-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .matrix-table th, .matrix-table td { border: 1px solid var(--border); padding: 6px; text-align: center; }
+    .matrix-table th { background: #f8fafc; font-weight: 600; }
+    .matrix-table input {
+      width: 64px; text-align: center; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/>
+      <line x1="10.5" y1="7.5" x2="6.5" y2="16.5"/><line x1="13.5" y1="7.5" x2="17.5" y2="16.5"/>
+    </svg>
+    <span>HEFT Visualizer</span>
+  </div>
+
+  <div class="header-actions">
+    <button class="btn" onclick="toggleModal(true)">Cost Matrix</button>
+    <button class="btn" onclick="randomizeCosts()">Randomize Costs</button>
+  </div>
+</header>
+
+<div class="workspace" id="workspace">
+  <!-- Top Resizable Columns -->
+  <div class="top-split" id="top-split">
+    <!-- Left Card: Configuration -->
+    <div class="card" id="left-pane">
+      <div class="card-header">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Configuration</span>
+        </div>
+        <button class="collapse-btn" id="btn-collapse-left" title="Collapse/Expand Configuration" onclick="toggleSidePane('left')">«</button>
+      </div>
+      <div class="card-body">
+        <div class="section-label">
+          <span>Processors</span>
+          <div class="mini-btns">
+            <button class="mini-btn" title="Remove processor" onclick="removeProcessor()">−</button>
+            <button class="mini-btn" title="Add processor" onclick="addProcessor()">+</button>
+          </div>
+        </div>
+        <div id="proc-list"></div>
+        <div style="font-size:11px; color:var(--muted); margin-top:2px;">Speed only seeds default costs (new nodes and processors). Edit actual times in the Cost Matrix.</div>
+
+        <div class="divider"></div>
+        <div class="section-label"><span>Nodes</span></div>
+        <div class="node-stepper">
+          <button class="stepper-btn" title="Remove last/selected node" onclick="removeNode()">−</button>
+          <span class="stepper-val" id="node-count">0</span>
+          <button class="stepper-btn" title="Add node" onclick="addNode()">+</button>
+        </div>
+
+        <div class="divider"></div>
+        <div class="section-label"><span>Edge Weights</span></div>
+        <table class="edge-table">
+          <thead><tr><th>U</th><th>V</th><th>Weight</th><th></th></tr></thead>
+          <tbody id="edge-tbody"></tbody>
+        </table>
+        <button class="add-edge-btn" title="Add edge" onclick="addEdge()">+</button>
+      </div>
+    </div>
+
+    <div class="resizer-v" id="resizer-left" title="Drag to resize Configuration column"></div>
+
+    <!-- Center Card: Graph Canvas -->
+    <div class="card" id="center-pane">
+      <div id="err-banner" class="error-banner"></div>
+      <div class="zoom-controls">
+        <button title="Zoom In" onclick="cy.zoom(cy.zoom() * 1.2)">+</button>
+        <button title="Zoom Out" onclick="cy.zoom(cy.zoom() * 0.82)">−</button>
+        <button title="Fit Graph" onclick="cy.fit(undefined, 45)">⛶</button>
+      </div>
+
+      <div id="legend-pill" class="legend-pill"></div>
+      <div id="node-popover" class="node-popover"></div>
+      <div id="cy"></div>
+    </div>
+
+    <div class="resizer-v" id="resizer-right" title="Drag to resize Inspector column"></div>
+
+    <!-- Right Column (with scoped Mode Switcher at top) -->
+    <div id="right-pane">
+      <div class="right-mode-bar" role="tablist" aria-label="Inspector View Mode">
+        <button id="tab-construction" class="active" onclick="setMode('construction')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          Construction
+        </button>
+        <button id="tab-uprank" onclick="setMode('uprank')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          Uprank
+        </button>
+        <button id="tab-execution" onclick="setMode('execution')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Execution
+        </button>
+      </div>
+
+      <div class="card info-card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            <span>Node Information</span>
+          </div>
+          <button class="collapse-btn" id="btn-collapse-right" title="Collapse/Expand Inspector" onclick="toggleSidePane('right')">»</button>
+        </div>
+        <div class="card-body" id="node-info-body"></div>
+      </div>
+
+      <div class="card eft-card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Actual Finish Times (AFT)</span>
+          </div>
+        </div>
+        <div class="card-body" id="eft-list-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Horizontal Pull-Down Resizer for Bottom Process Timeline -->
+  <div class="resizer-h" id="resizer-bottom" title="Drag down to shrink or close timeline"></div>
+
+  <!-- Bottom Resizable Row: Timeline & Priority Order -->
+  <div class="bottom-split" id="bottom-split">
+    <div class="card" id="timeline-pane">
+      <div class="card-header">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Processor Scheduling Timeline</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span id="makespan-label" style="font-size:12px; color:var(--muted); font-weight:500;"></span>
+          <button class="collapse-btn" id="btn-collapse-bottom" title="Collapse/Expand Timeline" onclick="toggleBottomPane()">▼</button>
+        </div>
+      </div>
+      <div class="gantt-wrap" id="gantt-container"></div>
+    </div>
+
+    <div class="resizer-v" id="resizer-bottom-cols" title="Drag to resize Timeline & Priority columns"></div>
+
+    <div class="card" id="priority-pane">
+      <div class="card-header">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>Priority Order</span>
+        </div>
+      </div>
+      <div class="card-body" id="priority-body"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Computation Cost Matrix Modal -->
+<div id="matrix-modal" class="modal-backdrop" onclick="if(event.target===this)toggleModal(false)">
+  <div class="modal">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong style="font-size:15px;">Computation Cost Matrix (Execution Time per Processor)</strong>
+      <div style="display:flex; gap:8px;">
+        <button class="btn" onclick="randomizeCosts()">Randomize</button>
+        <button class="btn btn-primary" onclick="toggleModal(false)">Done</button>
+      </div>
+    </div>
+    <div class="matrix-scroll" id="matrix-modal-body"></div>
+  </div>
+</div>
+
+<script>
+let state = { nodes: [], edges: [], processor_speed: [], cost_matrix: [], sim: null };
+let mode = 'construction';
+let selectedNode = null;
+let selectedEdgeIdx = null;
+let savedBottomHeight = 185;
+
+const cy = cytoscape({
+  container: document.getElementById('cy'),
+  minZoom: 0.35, maxZoom: 3.0,
+  style: [
+    {
+      selector: 'node',
+      style: {
+        'label': 'data(label)', 'text-valign': 'center', 'text-halign': 'center',
+        'font-size': 15, 'font-weight': 700, 'color': '#0f172a',
+        'background-color': '#eef4ff', 'border-width': 2, 'border-color': '#0f172a',
+        'width': 52, 'height': 52, 'transition-property': 'background-color, border-color, opacity', 'transition-duration': '0.15s'
+      }
+    },
+    {
+      selector: 'edge',
+      style: {
+        'label': 'data(weight)', 'curve-style': 'straight', 'target-arrow-shape': 'triangle',
+        'arrow-scale': 1.1, 'line-color': '#1e293b', 'target-arrow-color': '#1e293b', 'width': 1.8,
+        'font-size': 11.5, 'font-weight': 600, 'color': '#334155',
+        'text-background-color': '#e2e8f0', 'text-background-opacity': 1,
+        'text-background-shape': 'roundrectangle', 'text-background-padding': '3px',
+        'text-border-width': 1, 'text-border-color': '#cbd5e1'
+      }
+    },
+    {
+      selector: 'node.selected',
+      style: {
+        'background-color': '#0f172a', 'color': '#ffffff',
+        'border-width': 5, 'border-color': '#93c5fd', 'width': 56, 'height': 56
+      }
+    },
+    { selector: 'node.critical', style: { 'background-color': '#dc2626', 'color': '#ffffff', 'border-color': '#991b1b' } },
+    { selector: 'node.neighbor', style: { 'background-color': '#09090b', 'color': '#ffffff', 'border-color': '#09090b' } },
+    { selector: 'node.dimmed', style: { 'opacity': 0.22 } },
+    { selector: 'edge.critical-edge', style: { 'line-color': '#dc2626', 'target-arrow-color': '#dc2626', 'width': 3 } },
+    { selector: 'edge.neighbor-edge', style: { 'line-color': '#09090b', 'target-arrow-color': '#09090b', 'width': 2.4 } },
+    { selector: 'edge.dimmed', style: { 'opacity': 0.18 } }
+  ]
+});
+
+// Keep Cytoscape viewport & popover synced whenever panes resize or collapse
+new ResizeObserver(() => {
+  cy.resize();
+  positionPopover();
+}).observe(document.getElementById('cy'));
+
+/* =====================================================================
+   Movable / Resizable & Collapsible Panes
+   ===================================================================== */
+function setupHorizontalDrag(resizerId, paneId, invert = false) {
+  const resizer = document.getElementById(resizerId);
+  const pane = document.getElementById(paneId);
+
+  resizer.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (pane.classList.contains('collapsed')) {
+      pane.classList.remove('collapsed');
+      updateCollapseIcons();
+    }
+    const startX = e.clientX;
+    const startWidth = pane.getBoundingClientRect().width;
+    resizer.classList.add('active');
+    document.body.classList.add('resizing');
+
+    const onMove = ev => {
+      const dx = ev.clientX - startX;
+      const newWidth = Math.min(560, Math.max(180, startWidth + (invert ? -dx : dx)));
+      pane.style.width = `${newWidth}px`;
+    };
+    const onUp = () => {
+      resizer.classList.remove('active');
+      document.body.classList.remove('resizing');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  });
+}
+
+setupHorizontalDrag('resizer-left', 'left-pane', false);
+setupHorizontalDrag('resizer-right', 'right-pane', true);
+setupHorizontalDrag('resizer-bottom-cols', 'priority-pane', true);
+
+// Bottom timeline pull-down resizer (snaps closed if pulled below 65px)
+(() => {
+  const resizer = document.getElementById('resizer-bottom');
+  const bottomSplit = document.getElementById('bottom-split');
+  const workspace = document.getElementById('workspace');
+
+  resizer.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startHeight = bottomSplit.classList.contains('collapsed') ? 38 : bottomSplit.getBoundingClientRect().height;
+    resizer.classList.add('active');
+    document.body.classList.add('resizing');
+
+    const onMove = ev => {
+      const dy = ev.clientY - startY;
+      const maxH = workspace.getBoundingClientRect().height * 0.65;
+      const rawH = Math.min(maxH, Math.max(38, startHeight - dy));
+
+      if (rawH <= 65) {
+        bottomSplit.classList.add('collapsed');
+        bottomSplit.style.height = '38px';
+      } else {
+        bottomSplit.classList.remove('collapsed');
+        bottomSplit.style.height = `${rawH}px`;
+        savedBottomHeight = rawH;
+      }
+      updateCollapseIcons();
+    };
+    const onUp = () => {
+      resizer.classList.remove('active');
+      document.body.classList.remove('resizing');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  });
+})();
+
+function toggleSidePane(side) {
+  const pane = document.getElementById(`${side}-pane`);
+  pane.classList.toggle('collapsed');
+  updateCollapseIcons();
+}
+
+function toggleBottomPane() {
+  const bottomSplit = document.getElementById('bottom-split');
+  const willCollapse = !bottomSplit.classList.contains('collapsed');
+  if (willCollapse) {
+    savedBottomHeight = Math.max(120, bottomSplit.getBoundingClientRect().height);
+    bottomSplit.classList.add('collapsed');
+    bottomSplit.style.height = '38px';
+  } else {
+    bottomSplit.classList.remove('collapsed');
+    bottomSplit.style.height = `${savedBottomHeight}px`;
+  }
+  updateCollapseIcons();
+}
+
+function updateCollapseIcons() {
+  const leftClosed = document.getElementById('left-pane').classList.contains('collapsed');
+  const rightClosed = document.getElementById('right-pane').classList.contains('collapsed');
+  const bottomClosed = document.getElementById('bottom-split').classList.contains('collapsed');
+
+  document.getElementById('btn-collapse-left').textContent = leftClosed ? '»' : '«';
+  document.getElementById('btn-collapse-right').textContent = rightClosed ? '«' : '»';
+  document.getElementById('btn-collapse-bottom').textContent = bottomClosed ? '▲' : '▼';
+}
+
+/* =====================================================================
+   Cytoscape & HEFT Simulation Logic
+   ===================================================================== */
+cy.on('tap', 'node', e => {
+  selectedNode = Number(e.target.id());
+  selectedEdgeIdx = null;
+  renderAll();
+});
+
+cy.on('tap', 'edge', e => {
+  const s = Number(e.target.data('source')), t = Number(e.target.data('target'));
+  selectedEdgeIdx = state.edges.findIndex(x => x.source === s && x.target === t);
+  selectedNode = null;
+  renderAll();
+});
+
+cy.on('tap', e => {
+  if (e.target === cy) { selectedNode = null; selectedEdgeIdx = null; renderAll(); }
+});
+
+cy.on('pan zoom position', positionPopover);
+
+/* =====================================================================
+   Server communication (all changes go through applyChange so a rejected
+   request can never leave the page in a half-updated state)
+   ===================================================================== */
+const SERVER_DOWN_MSG =
+  'Cannot reach the simulator server. Start it with "python newHEFTSim.py" ' +
+  'and open http://127.0.0.1:8000 (opening index.html directly will not work).';
+
+let queue = Promise.resolve();
+function enqueue(fn) {
+  queue = queue.then(fn, fn);
+  return queue;
+}
+
+function showError(msg) {
+  const el = document.getElementById('err-banner');
+  el.style.display = 'block';
+  el.textContent = msg;
+}
+function hideError() {
+  document.getElementById('err-banner').style.display = 'none';
+}
+
+function formatError(detail) {
+  if (!detail) return '';
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail.map(d => {
+      const loc = Array.isArray(d.loc) ? d.loc.filter(x => x !== 'body').join('.') : '';
+      return loc ? `${loc}: ${d.msg}` : String(d.msg);
+    }).join('; ');
+  }
+  if (detail.message) {
+    const cyc = Array.isArray(detail.cycle)
+      ? ' Cycle: ' + detail.cycle.map(c => c.join('→')).join(', ')
+      : '';
+    return detail.message + cyc;
+  }
+  return 'The server rejected this request.';
+}
+
+async function postJson(url, payload) {
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (err) {
+    return { ok: false, message: SERVER_DOWN_MSG };
+  }
+  let data = null;
+  try { data = await res.json(); } catch (err) { /* non-JSON error body */ }
+  if (!res.ok) {
+    return { ok: false, message: formatError(data && data.detail) || `Server error (${res.status}).` };
+  }
+  return { ok: true, data };
+}
+
+async function init() {
+  try {
+    const res = await fetch('/api/default-scenario');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    state.nodes = data.graph.nodes;
+    state.edges = data.graph.edges;
+    state.processor_speed = data.simulation.processor_speed;
+    state.cost_matrix = data.simulation.cost_matrix;
+    state.sim = data.simulation;
+    selectedNode = state.nodes[2] ?? state.nodes[0] ?? null;
+    renderAll(true);
+  } catch (err) {
+    showError(SERVER_DOWN_MSG);
+  }
+}
+
+/**
+ * Applies a change to a COPY of the state, asks the server to validate and
+ * simulate it, and commits the copy only if the server accepts it.
+ * `mutate(draft)` may return false to cancel, or {select: id} to change the
+ * selected node after a successful commit.
+ */
+async function applyChangeNow(mutate, relayout = false) {
+  const draft = structuredClone({
+    nodes: state.nodes, edges: state.edges,
+    processor_speed: state.processor_speed, cost_matrix: state.cost_matrix
+  });
+  const outcome = mutate(draft);
+  if (outcome === false) { renderConfig(); refreshModal(); return false; }
+
+  const r = await postJson('/api/simulate', draft);
+  if (!r.ok) {
+    showError(r.message);
+    renderConfig();
+    refreshModal();
+    return false;
+  }
+  hideError();
+  state.nodes = draft.nodes;
+  state.edges = draft.edges;
+  state.processor_speed = draft.processor_speed;
+  state.cost_matrix = draft.cost_matrix;
+  state.sim = r.data;
+  if (outcome && 'select' in outcome) selectedNode = outcome.select;
+  if (selectedNode !== null && !state.nodes.includes(selectedNode)) selectedNode = null;
+  if (selectedEdgeIdx !== null && selectedEdgeIdx >= state.edges.length) selectedEdgeIdx = null;
+  renderAll(relayout);
+  return true;
+}
+function applyChange(mutate, relayout = false) {
+  return enqueue(() => applyChangeNow(mutate, relayout));
+}
+
+function refreshModal() {
+  if (document.getElementById('matrix-modal').style.display === 'flex') renderMatrixModal();
+}
+
+function parseNumber(raw) {
+  const text = String(raw).trim();
+  return text === '' ? NaN : Number(text);
+}
+
+function setMode(m) {
+  mode = m;
+  ['construction', 'uprank', 'execution'].forEach(k =>
+    document.getElementById(`tab-${k}`).classList.toggle('active', k === m)
+  );
+  renderGraph(false);
+  renderRightCards();
+}
+
+/* =====================================================================
+   User actions
+   ===================================================================== */
+function addProcessor() {
+  return applyChange(d => {
+    d.processor_speed.push(1.0);
+    d.cost_matrix.push(d.nodes.map(() => 100));
+  });
+}
+
+function removeProcessor() {
+  if (state.processor_speed.length <= 1) return;
+  return applyChange(d => {
+    d.processor_speed.pop();
+    d.cost_matrix.pop();
+  });
+}
+
+function addNode() {
+  return applyChange(d => {
+    const nextId = d.nodes.length ? Math.max(...d.nodes) + 1 : 0;
+    d.nodes.push(nextId);
+    d.nodes.sort((a, b) => a - b);
+    const idx = d.nodes.indexOf(nextId);
+    d.cost_matrix.forEach((row, p) =>
+      row.splice(idx, 0, Math.max(1, Math.round(100 / d.processor_speed[p])))
+    );
+    return { select: nextId };
+  }, true);
+}
+
+function removeNode() {
+  return applyChange(d => {
+    if (d.nodes.length <= 1) return false;
+    const targetId = selectedNode !== null && d.nodes.includes(selectedNode)
+      ? selectedNode : d.nodes[d.nodes.length - 1];
+    const idx = d.nodes.indexOf(targetId);
+    d.nodes.splice(idx, 1);
+    d.cost_matrix.forEach(row => row.splice(idx, 1));
+    d.edges = d.edges.filter(e => e.source !== targetId && e.target !== targetId);
+    return { select: selectedNode === targetId ? null : selectedNode };
+  }, true);
+}
+
+function addEdge() {
+  return applyChange(d => {
+    for (let i = 0; i < d.nodes.length; i++) {
+      for (let j = i + 1; j < d.nodes.length; j++) {
+        const u = d.nodes[i], v = d.nodes[j];
+        if (!d.edges.some(e => e.source === u && e.target === v)) {
+          d.edges.push({ source: u, target: v, weight: 2 });
+          return;
+        }
+      }
+    }
+    showError('Every possible forward edge already exists.');
+    return false;
+  }, true);
+}
+
+function updateEdge(idx, field, raw) {
+  const num = parseNumber(raw);
+  if (!Number.isFinite(num)) {
+    showError('Please enter a valid number.');
+    renderConfig();
+    return;
+  }
+  if (field === 'weight') {
+    if (num < 0) { showError('Edge weight cannot be negative.'); renderConfig(); return; }
+  } else if (!Number.isInteger(num) || !state.nodes.includes(num)) {
+    showError(`Node ${String(raw).trim()} does not exist. Existing nodes: ${state.nodes.join(', ')}.`);
+    renderConfig();
+    return;
+  }
+
+  return applyChange(d => {
+    if (!d.edges[idx]) return false;
+    const cand = { ...d.edges[idx], [field]: num };
+    if (cand.source === cand.target) {
+      showError(`Self-loop (${cand.source} → ${cand.target}) is not allowed.`);
+      return false;
+    }
+    if (d.edges.some((e, i) => i !== idx && e.source === cand.source && e.target === cand.target)) {
+      showError(`Duplicate edge (${cand.source} → ${cand.target}) already exists.`);
+      return false;
+    }
+    d.edges[idx] = cand;
+  }, true);
+}
+
+function deleteEdge(idx) {
+  if (selectedEdgeIdx === idx) selectedEdgeIdx = null;
+  return applyChange(d => { d.edges.splice(idx, 1); }, true);
+}
+
+function randomizeCosts() {
+  if (!confirm('Replace every cost in the matrix with new random values? Costs you edited by hand will be lost.')) return;
+  return enqueue(async () => {
+    const r = await postJson('/api/generate-matrix', {
+      processor_speed: state.processor_speed, num_tasks: state.nodes.length
+    });
+    if (!r.ok) { showError(r.message); return; }
+    await applyChangeNow(d => { d.cost_matrix = r.data.cost_matrix; });
+  });
+}
+
+function setCost(p, t, raw) {
+  const num = parseNumber(raw);
+  if (!Number.isFinite(num) || num < 0) {
+    showError('Costs must be numbers that are 0 or greater.');
+    renderMatrixModal();
+    return;
+  }
+  return applyChange(d => { d.cost_matrix[p][t] = num; });
+}
+
+/* Speed only seeds default costs (new nodes, new processors). It does not
+   rescale costs you already entered, so hand-edited costs are never lost. */
+function updateProcessorSpeed(p, raw) {
+  const num = parseNumber(raw);
+  if (!Number.isFinite(num) || num < 0.1) {
+    showError('Processor speed must be a number of at least 0.1.');
+    renderConfig();
+    return;
+  }
+  return applyChange(d => { d.processor_speed[p] = num; });
+}
+
+function toggleModal(show) {
+  document.getElementById('matrix-modal').style.display = show ? 'flex' : 'none';
+  if (show) renderMatrixModal();
+}
+
+/* =====================================================================
+   Rendering
+   ===================================================================== */
+function renderAll(relayout = false) {
+  if (!state.sim) return;
+  renderConfig();
+  renderGraph(relayout);
+  renderRightCards();
+  renderGantt();
+  renderPriority();
+  refreshModal();
+}
+
+function renderConfig() {
+  document.getElementById('node-count').textContent = state.nodes.length;
+
+  document.getElementById('proc-list').innerHTML = state.processor_speed.map((spd, p) => `
+    <div class="proc-row">
+      <span>P${p + 1}</span>
+      <div class="proc-input-wrap">
+        <input type="number" step="0.05" min="0.1" value="${spd}"
+          onchange="updateProcessorSpeed(${p}, this.value)" />
+        <span>×</span>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('edge-tbody').innerHTML = state.edges.map((e, idx) => `
+    <tr class="${selectedEdgeIdx === idx ? 'active-edge' : ''}">
+      <td><input type="number" step="1" value="${e.source}" onchange="updateEdge(${idx}, 'source', this.value)" /></td>
+      <td><input type="number" step="1" value="${e.target}" onchange="updateEdge(${idx}, 'target', this.value)" /></td>
+      <td><input type="number" step="0.5" min="0" value="${e.weight}" onchange="updateEdge(${idx}, 'weight', this.value)" /></td>
+      <td><button class="del-edge" onclick="deleteEdge(${idx})">×</button></td>
+    </tr>
+  `).join('');
+}
+
+function renderGraph(relayout) {
+  const pos = {};
+  cy.nodes().forEach(n => pos[n.id()] = n.position());
+
+  const elements = [
+    ...state.nodes.map(id => ({ data: { id: String(id), label: String(id) } })),
+    ...state.edges.map(e => ({
+      data: { id: `${e.source}-${e.target}`, source: String(e.source), target: String(e.target), weight: e.weight }
+    }))
+  ];
+
+  cy.elements().remove();
+  cy.add(elements);
+
+  if (relayout || !Object.keys(pos).length) {
+    cy.layout({ name: 'breadthfirst', directed: true, padding: 45, spacingFactor: 1.35 }).run();
+  } else {
+    cy.nodes().forEach(n => { if (pos[n.id()]) n.position(pos[n.id()]); });
+  }
+
+  const legend = document.getElementById('legend-pill');
+  if (selectedNode !== null && state.sim.nodes[selectedNode]) {
+    const info = state.sim.nodes[selectedNode];
+    cy.getElementById(String(selectedNode)).addClass('selected');
+
+    if (mode === 'uprank' || mode === 'execution') {
+      const critSet = new Set(
+        mode === 'uprank'
+          ? info.uprank.critical_successors
+          : info.eft.bottleneck_predecessors
+      );
+      const neighSet = new Set(mode === 'uprank' ? info.successors : info.predecessors);
+
+      cy.nodes().forEach(n => {
+        const id = Number(n.id());
+        if (id === selectedNode) return;
+        if (critSet.has(id)) n.addClass('critical');
+        else if (neighSet.has(id)) n.addClass('neighbor');
+        else n.addClass('dimmed');
+      });
+
+      cy.edges().forEach(e => {
+        const s = Number(e.data('source')), t = Number(e.data('target'));
+        const isRel = mode === 'uprank' ? (s === selectedNode && neighSet.has(t)) : (t === selectedNode && neighSet.has(s));
+        const isCrit = mode === 'uprank' ? (s === selectedNode && critSet.has(t)) : (t === selectedNode && critSet.has(s));
+        if (isCrit) e.addClass('critical-edge');
+        else if (isRel) e.addClass('neighbor-edge');
+        else e.addClass('dimmed');
+      });
+
+      legend.style.display = 'flex';
+      legend.innerHTML = mode === 'uprank'
+        ? `<span><i class="dot" style="background:#dc2626"></i>Max Rank Successor</span><span><i class="dot" style="background:#09090b"></i>Other Successors</span>`
+        : `<span><i class="dot" style="background:#dc2626"></i>Bottleneck Predecessor</span><span><i class="dot" style="background:#09090b"></i>Other Predecessors</span>`;
+    } else {
+      legend.style.display = 'none';
+    }
+  } else {
+    legend.style.display = 'none';
+  }
+
+  renderPopover();
+}
+
+function renderPopover() {
+  const pop = document.getElementById('node-popover');
+  if (selectedNode === null || !state.sim.nodes[selectedNode]) {
+    pop.style.display = 'none';
+    return;
+  }
+  const nd = state.sim.nodes[selectedNode];
+  const pLabel = `P${nd.eft.assigned_processor + 1}`;
+  pop.style.display = 'block';
+  pop.innerHTML = `
+    <div class="popover-head">
+      <span>Node ${selectedNode}</span>
+      <button class="popover-close" onclick="selectedNode=null; renderAll()">×</button>
+    </div>
+    <div class="kv-row"><span>Upward Rank</span><span>${nd.uprank.rank_u.toFixed(1)}</span></div>
+    <div class="kv-row"><span>Assigned Proc</span><span>${pLabel}</span></div>
+    <div class="kv-row"><span>Finish Time (AFT)</span><span>${nd.eft.aft.toFixed(1)}</span></div>
+  `;
+  positionPopover();
+}
+
+function positionPopover() {
+  const pop = document.getElementById('node-popover');
+  if (pop.style.display === 'none' || selectedNode === null) return;
+  const node = cy.getElementById(String(selectedNode));
+  if (!node.length) return;
+  const rp = node.renderedPosition();
+  const container = document.getElementById('cy');
+  const left = Math.min(container.clientWidth - 220, Math.max(10, rp.x + 36));
+  const top = Math.min(container.clientHeight - 125, Math.max(10, rp.y - 24));
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+function renderRightCards() {
+  const infoEl = document.getElementById('node-info-body');
+  const targetId = selectedNode !== null && state.sim.nodes[selectedNode] ? selectedNode : state.nodes[0];
+  const nd = state.sim.nodes[targetId];
+
+  if (!nd) {
+    infoEl.innerHTML = `<p style="color:var(--muted);font-size:13px;">Select a node to inspect.</p>`;
+  } else {
+    const u = nd.uprank, e = nd.eft;
+    let calcHtml = '';
+
+    if (mode === 'construction') {
+      calcHtml = `
+        <div class="calc-box">
+          <div class="kv-row"><span>Predecessors</span><span>${nd.predecessors.length ? nd.predecessors.map(p => 'N' + p).join(', ') : 'None (Entry)'}</span></div>
+          <div class="kv-row"><span>Successors</span><span>${nd.successors.length ? nd.successors.map(s => 'N' + s).join(', ') : 'None (Exit)'}</span></div>
+        </div>`;
+    } else if (mode === 'uprank') {
+      const rows = u.successors.map(s => {
+        const isCrit = u.critical_successors.includes(s.id);
+        return `<tr class="${isCrit ? 'tr-red' : 'tr-black'}">
+          <td>Node ${s.id}</td><td>${s.edge_weight}</td><td>${s.succ_rank.toFixed(1)}</td><td>${s.total.toFixed(1)}</td>
+        </tr>`;
+      }).join('');
+      calcHtml = `
+        <div class="calc-box">
+          <div style="font-weight:600; margin-bottom:4px;">Upward Rank Formula</div>
+          <div class="calc-formula">rank_u(${targetId}) = ${u.mean_cost.toFixed(1)} + ${u.successors.length ? `max(...) = ${u.rank_u.toFixed(1)}` : `0 = ${u.rank_u.toFixed(1)}`}</div>
+          ${u.successors.length
+            ? `<table class="mini-table"><tr><th>Succ</th><th>Edge</th><th>rank_u</th><th>Sum</th></tr>${rows}</table>`
+            : `<div style="color:var(--muted);">Exit node (no outgoing edges)</div>`}
+        </div>`;
+    } else {
+      const winEval = e.processor_evaluations.find(x => x.processor === e.assigned_processor);
+      const predRows = winEval.pred_details.map(d => `
+        <tr class="${e.bottleneck_predecessors.includes(d.pred) ? 'tr-red' : 'tr-black'}">
+          <td>N${d.pred} (P${d.pred_processor + 1})</td><td>${d.aft.toFixed(1)}</td><td>${d.comm_cost}</td><td>${d.arrival.toFixed(1)}</td>
+        </tr>`).join('');
+      const procRows = e.processor_evaluations.map(pe => `
+        <tr class="${pe.processor === e.assigned_processor ? 'tr-win' : ''}">
+          <td>P${pe.processor + 1}</td>
+          <td>${pe.data_ready_time.toFixed(1)}</td>
+          <td>${pe.proc_free_at.toFixed(1)}</td>
+          <td>${pe.est.toFixed(1)}${pe.used_gap ? ' <span title="Fitted into an idle gap between earlier tasks">gap</span>' : ''}</td>
+          <td>${pe.execution_cost.toFixed(1)}</td>
+          <td>${pe.eft.toFixed(1)}</td>
+        </tr>`).join('');
+      const tieNote = e.tied_processors.length > 1
+        ? `<div style="color:var(--muted); margin-top:4px;">EFT tie between ${e.tied_processors.map(p => 'P' + (p + 1)).join(', ')}: the lowest-numbered processor is chosen.</div>`
+        : '';
+      calcHtml = `
+        <div class="calc-box">
+          <div style="font-weight:600; margin-bottom:4px;">Data Arrival on P${e.assigned_processor + 1}</div>
+          ${predRows
+            ? `<table class="mini-table"><tr><th>Pred</th><th>AFT</th><th>Comm</th><th>Ready</th></tr>${predRows}</table>`
+            : `<div style="color:var(--muted); margin-bottom:6px;">Entry node (ready at 0.0)</div>`}
+          <div style="font-weight:600; margin:8px 0 4px;">Processor EFT Comparison</div>
+          <table class="mini-table"><tr><th>Proc</th><th>Ready</th><th>Free</th><th>EST</th><th>Cost</th><th>EFT</th></tr>${procRows}</table>
+          <div style="color:var(--muted); margin-top:4px;">EST = earliest time the task can start: not before Ready (data arrived), and in a slot on that processor that is idle for the whole task. Free = when the processor finishes its last task; "gap" = the task fits between earlier tasks. EFT = EST + Cost.</div>
+          ${tieNote}
+        </div>`;
+    }
+
+    infoEl.innerHTML = `
+      <div class="kv-row"><span>Node ID</span><span>${targetId}</span></div>
+      <div class="kv-row"><span>Upward Rank</span><span>${u.rank_u.toFixed(2)}</span></div>
+      <div class="kv-row"><span>Mean Exec Cost (w̄)</span><span>${u.mean_cost.toFixed(2)}</span></div>
+      <div class="kv-row"><span>Assigned Processor</span><span>P${e.assigned_processor + 1}</span></div>
+      <div class="kv-row"><span>Start → Finish (AST → AFT)</span><span>${e.ast.toFixed(1)} → ${e.aft.toFixed(1)}</span></div>
+      ${calcHtml}
+    `;
+  }
+
+  document.getElementById('eft-list-body').innerHTML = state.nodes.map(id => {
+    const aft = state.sim.nodes[id].eft.aft;
+    return `<div class="eft-list-row ${selectedNode === id ? 'selected' : ''}" onclick="selectedNode=${id}; renderAll()">
+      <span>Node ${id}</span><span>${aft.toFixed(1)}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderGantt() {
+  const makespan = Math.max(state.sim.makespan, 1);
+  document.getElementById('makespan-label').textContent = `Makespan: ${state.sim.makespan.toFixed(1)}`;
+
+  const rowsHtml = state.processor_speed.map((_, p) => {
+    const tasks = state.sim.schedules[String(p)] || [];
+    const bars = tasks.map(t => {
+      const left = (t.start_time / makespan) * 100;
+      const width = Math.max(((t.end_time - t.start_time) / makespan) * 100, 1);
+      const cls = `gantt-bar ${p === 0 ? 'p0' : ''} ${selectedNode === t.task_id ? 'active' : ''}`;
+      return `<div class="${cls}" style="left:${left}%; width:${width}%"
+        title="Node ${t.task_id}: ${t.start_time} → ${t.end_time}"
+        onclick="selectedNode=${t.task_id}; renderAll()">Node ${t.task_id}</div>`;
+    }).join('');
+    return `<div class="gantt-row"><div class="gantt-proc-label">P${p + 1}</div><div class="gantt-track">${bars}</div></div>`;
+  }).join('');
+
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(frac => {
+    const val = (makespan * frac).toFixed(makespan < 20 ? 1 : 0);
+    return `<div class="gantt-tick" style="left:${frac * 100}%">${val}</div>`;
+  }).join('');
+
+  document.getElementById('gantt-container').innerHTML = `
+    <div class="gantt-rows">${rowsHtml}</div>
+    <div class="gantt-axis">${ticks}</div>
+    <div class="axis-caption">Time</div>
+  `;
+}
+
+function renderPriority() {
+  document.getElementById('priority-body').innerHTML = state.sim.priority_order.map((id, idx) => `
+    <div class="prio-item ${selectedNode === id ? 'selected' : ''}" onclick="selectedNode=${id}; renderAll()">
+      <span>${idx + 1}. Node ${id}</span>
+      <span style="color:var(--muted);">rank ${state.sim.nodes[id].uprank.rank_u.toFixed(1)}</span>
+    </div>
+  `).join('');
+}
+
+function renderMatrixModal() {
+  const header = `<tr><th>Processor</th>${state.nodes.map(n => `<th>Node ${n}</th>`).join('')}</tr>`;
+  const rows = state.cost_matrix.map((row, p) => `
+    <tr>
+      <td><strong>P${p + 1}</strong> (${state.processor_speed[p]}×)</td>
+      ${row.map((val, t) => `<td><input type="number" step="1" min="0" value="${val}"
+        onchange="setCost(${p}, ${t}, this.value)" /></td>`).join('')}
+    </tr>
+  `).join('');
+  document.getElementById('matrix-modal-body').innerHTML = `<table class="matrix-table">${header}${rows}</table>`;
+}
+
+init();
+</script>
+</body>
+</html>
