@@ -10,16 +10,14 @@ In my attempt to build an simulator to enhance my learning, I decided to extend 
 and understand the algorithm better!
 
 Here's a simple tutorial video on how to use the program:
-[![HEFT Visualizer Demo](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://youtu.be/krtBJIYz_jQ)
+[HEFT Visualizer Demo](https://youtu.be/krtBJIYz_jQ)
 
 
-An interactive playground for **HEFT** (Heterogeneous Earliest Finish Time),  Build a task graph, set communication and computation
+An interactive playground for **HEFT** (Heterogeneous Earliest Finish Time), where you can Build a task graph, set communication and computation
 costs, and click through every step of the algorithm to see *why* each task
 ended up where it did.
 
-<!-- TODO: add a screenshot or short screen recording at docs/screenshot.png,
-     then uncomment the next line -->
-<!-- ![HEFT Visualizer](docs/screenshot.png) -->
+![HEFT Visualizer](docs/screenshot.png)
 
 > This is a teaching and visualisation tool for an existing algorithm
 > (Topcuoglu, Hariri and Wu, IEEE TPDS, 2002). It is not a new research result.
