@@ -20,10 +20,8 @@ MAX_TASKS = 60
 MAX_PROCESSORS = 16
 MAX_EDGES = 1500
 
-RANK_DECIMALS = 9   # ranks are rounded to this many decimals before sorting,
-                    # so floating-point noise (79.99999999999999 vs 80.0)
-                    # cannot change the priority order
-TIE_TOL = 1e-9      # values closer than this are treated as exact ties
+RANK_DECIMALS = 9
+TIE_TOL = 1e-9      
 
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 
@@ -68,11 +66,9 @@ class ProcessorManager:
         if not tasks:
             return actual_start, actual_start + duration, False
 
-        # Idle gap before the first scheduled task
         if actual_start + duration <= tasks[0].start_time:
             return actual_start, actual_start + duration, True
 
-        # Idle gaps between consecutive scheduled tasks
         for i in range(len(tasks) - 1):
             gap_start = tasks[i].end_time
             gap_end = tasks[i + 1].start_time
@@ -119,7 +115,7 @@ def generate_process_time_matrix(
     )
 
     cost_matrix = np.round(computation_matrix * noise_matrix)
-    cost_matrix = np.maximum(cost_matrix, 1.0)  # never produce a zero cost
+    cost_matrix = np.maximum(cost_matrix, 1.0) 
     return cost_matrix.astype(np.float64)
 
 
@@ -161,7 +157,6 @@ def calculate_uprank_with_trace(
             succ_rank = rank_u[succ]
             raw.append((succ, edge_weight, succ_rank, edge_weight + succ_rank))
 
-        # Compare unrounded values; only genuine ties are highlighted.
         max_factor = max(total for *_, total in raw)
         winning_succs = [
             s for s, _, _, total in raw if abs(total - max_factor) <= TIE_TOL
@@ -274,7 +269,6 @@ def run_heft_simulation(
         seen_edges.add((u, v))
         G.add_edge(u, v, weight=w)
 
-    # Cycle check: report the cycle so the UI can show it.
     if not nx.is_directed_acyclic_graph(G):
         cycle = [[int(a), int(b)] for a, b in nx.find_cycle(G)]
         raise HTTPException(
@@ -437,10 +431,6 @@ def run_heft_simulation(
 # =====================================================================
 
 app = FastAPI(title="HEFT Interactive Simulator API")
-# No CORS middleware: the page is served by this same app (same origin),
-# so cross-origin access is not needed. Add it back only for a separate
-# front-end, and then list that exact origin (never "*" with credentials).
-
 
 @app.exception_handler(Exception)
 async def unexpected_error_handler(request, exc):
@@ -452,8 +442,6 @@ async def unexpected_error_handler(request, exc):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request, exc):
-    # Return only location + message. The default handler echoes the bad
-    # input back, which crashes the response when that input is NaN.
     errors = [
         {"loc": [str(x) for x in e.get("loc", [])], "msg": str(e.get("msg", ""))}
         for e in exc.errors()
