@@ -4,8 +4,8 @@ While I was learning Edge-Cloud Systems out of interest, I came across Heterogen
 which is a classic list-scheduling algorithm for placing the tasks of a DAG on processors of different speeds.
 
 
-In my attempts to understand the algorithm, I have gone through different walkthrough calculation examples on youtube and GPTs.
-They have helped me how the algorithm works, but none showed how the pieces fit together.
+In my attempts to understand the algorithm, I have gone through different walkthrough calculation examples on YouTube and GPTs.
+They helped me how the algorithm works, but none showed how the pieces fit together.
 In my attempt to build a simulator to enhance my learning, I decided to extend this project to help anyone in the future try to visualize, play
 and understand the algorithm better!
 
@@ -78,7 +78,7 @@ with a readable message (a cycle is reported with the offending edges).
 ## Project layout
 
 ```
-heft-visualizer/
+HEFT-Visualizer/
   newHEFTSim.py     HEFT engine + FastAPI server
   index.html        front end (Cytoscape.js graph, Gantt chart, step views)
   test_heft.py      automated tests
